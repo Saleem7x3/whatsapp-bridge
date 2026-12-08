@@ -39,7 +39,7 @@ def build_prompt(args: argparse.Namespace) -> str:
         "You have full Jarvis control (admin). You can summarize monitored college groups, "
         "run workspace tasks, and message contacts."
         if args.role == "admin"
-        else f"This is a managed group. Keep notes/decisions updated in `{args.context_file}` when relevant."
+        else f"This is a managed group. Help organize thoughts, manage tasks/decisions, and keep `{args.context_file}` updated."
     )
 
     media_line = f"\n- **Media downloaded:** `{args.media_path}`" if args.media_path else ""

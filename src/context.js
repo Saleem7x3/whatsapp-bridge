@@ -23,6 +23,8 @@ export function ensureContextFile(contextsDir, jid, name) {
 - **JID:** \`${jid}\`
 - **Role:** managed
 
+## Thoughts & Brainstorms
+
 ## Active Goals
 
 - (none yet)
