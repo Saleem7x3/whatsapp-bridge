@@ -1,0 +1,9 @@
+{
+  "id": "whatsapp-bridge",
+  "name": "WhatsApp Bridge",
+  "version": "1.0.0",
+  "description": "Local WhatsApp Multi-Device HTTP + MCP bridge with instant wakeup, media download, and group @mention support.",
+  "skills": [
+    "skills/whatsapp-bridge.md"
+  ]
+}
