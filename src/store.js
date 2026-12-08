@@ -95,7 +95,7 @@ export class BridgeStore {
     this._saveTimer = setTimeout(() => {
       this._saveTimer = null;
       this.saveNow();
-    }, 3000);
+    }, 15000);
   }
 
   saveNow() {
@@ -211,6 +211,26 @@ export class BridgeStore {
     const jid = normalizeJid(jidInput);
     const list = this.messages.get(jid) || [];
     return list.slice(-limit);
+  }
+
+  searchMessages(query = '', { jid = '', limit = 30 } = {}) {
+    const q = query.trim().toLowerCase();
+    if (!q) return [];
+    const targetJid = jid ? normalizeJid(jid) : '';
+    const results = [];
+    const entries = targetJid
+      ? [[targetJid, this.messages.get(targetJid) || []]]
+      : Array.from(this.messages.entries());
+
+    for (const [chatJid, list] of entries) {
+      for (const m of list) {
+        if ((m.text || '').toLowerCase().includes(q)) {
+          results.push({ ...m, chatName: this.getDisplayName(chatJid) });
+        }
+      }
+    }
+    results.sort((a, b) => b.timestamp - a.timestamp);
+    return results.slice(0, limit);
   }
 
   searchContacts(search = '', limit = 30) {

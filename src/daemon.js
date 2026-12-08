@@ -88,6 +88,7 @@ function runExternalDispatch(event) {
           ];
           if (event.mediaPath) args.push('--media-path', event.mediaPath);
           if (event.contextFile) args.push('--context-file', event.contextFile);
+          if (event.quoted?.text) args.push('--quoted', event.quoted.text);
           const child = spawn('python3', args, { stdio: 'ignore' });
           child.on('exit', () => resolve());
           child.on('error', () => resolve());
@@ -474,6 +475,13 @@ const server = http.createServer(async (req, res) => {
       const limit = Math.min(100, Number(url.searchParams.get('limit') || 30));
       const search = url.searchParams.get('search') || '';
       return sendJson(res, 200, { chats: store.listChats({ limit, search }) });
+    }
+
+    if (req.method === 'GET' && pathname === '/search') {
+      const q = url.searchParams.get('q') || '';
+      const jid = url.searchParams.get('jid') || '';
+      const limit = Math.min(100, Number(url.searchParams.get('limit') || 30));
+      return sendJson(res, 200, { results: store.searchMessages(q, { jid, limit }) });
     }
 
     if (req.method === 'GET' && pathname === '/messages') {

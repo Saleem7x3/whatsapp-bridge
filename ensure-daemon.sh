@@ -9,7 +9,7 @@ if curl -sf "$URL/status" >/dev/null 2>&1; then
 fi
 
 mkdir -p "$DIR/data"
-nohup node "$DIR/src/daemon.js" >> "$DIR/data/daemon.log" 2>&1 &
+WA_EXTERNAL_DISPATCH="${WA_EXTERNAL_DISPATCH:-1}" nohup node "$DIR/src/daemon.js" >> "$DIR/data/daemon.log" 2>&1 &
 
 for _ in $(seq 1 20); do
   if curl -sf "$URL/status" >/dev/null 2>&1; then

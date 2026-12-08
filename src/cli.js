@@ -37,6 +37,16 @@ switch (cmd) {
     }
     await req('GET', `/messages?jid=${encodeURIComponent(args[0])}&limit=${args[1] || 30}`);
     break;
+  case 'search':
+    if (!args[0]) {
+      console.error('Usage: node src/cli.js search <query> [jid_or_phone]');
+      process.exit(1);
+    }
+    await req(
+      'GET',
+      `/search?q=${encodeURIComponent(args[0])}&jid=${encodeURIComponent(args[1] || '')}`
+    );
+    break;
   case 'send':
     if (!args[0] || !args[1]) {
       console.error('Usage: node src/cli.js send <jid_or_phone> <message...>');
@@ -53,6 +63,7 @@ switch (cmd) {
   pair <phone_with_country_code>
   chats [search]
   messages <jid_or_phone> [limit]
+  search <query> [jid_or_phone]
   send <jid_or_phone> <text...>
   logout`);
 }
