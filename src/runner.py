@@ -87,6 +87,7 @@ def main() -> int:
         tmp_path = tmp.name
 
     try:
+        title = "Main (WhatsApp Jarvis)" if args.role == "admin" else f"WA: {args.chat_name or args.sender}"
         cmd = [
             "python3",
             str(runner_path),
@@ -95,7 +96,7 @@ def main() -> int:
             "--project",
             "whatsapp-bridge",
             "--title",
-            f"WA: {args.chat_name or args.sender}",
+            title,
             "--prompt-file",
             tmp_path,
             "--no-open",

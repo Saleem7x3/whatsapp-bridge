@@ -18,7 +18,23 @@ export function ensureContextFile(contextsDir, jid, name) {
   fs.mkdirSync(contextsDir, { recursive: true });
   const filePath = getContextPath(contextsDir, jid, name);
   if (!fs.existsSync(filePath)) {
-    const header = `# ${name || jid}\n\n- **JID:** \`${jid}\`\n- **Role:** managed\n\n## Notes & Decisions\n\n`;
+    const header = `# ${name || jid}
+
+- **JID:** \`${jid}\`
+- **Role:** managed
+
+## Active Goals
+
+- (none yet)
+
+## To-Do
+
+- [ ] (none yet)
+
+## Links & Resources
+
+## Done
+`;
     fs.writeFileSync(filePath, header);
   }
   return filePath;
