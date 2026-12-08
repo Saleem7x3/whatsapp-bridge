@@ -1,0 +1,16 @@
+{
+  "name": "whatsapp-bridge",
+  "version": "1.0.0",
+  "description": "Local WhatsApp Multi-Device HTTP + MCP bridge",
+  "main": "src/daemon.js",
+  "type": "module",
+  "scripts": {
+    "start": "node src/daemon.js",
+    "mcp": "node src/mcp.js",
+    "cli": "node src/cli.js"
+  },
+  "dependencies": {
+    "@whiskeysockets/baileys": "^7.1.0",
+    "pino": "^10.4.0"
+  }
+}
