@@ -10,6 +10,8 @@ import makeWASocket, {
   useMultiFileAuthState,
 } from '@whiskeysockets/baileys';
 import pino from 'pino';
+import { spawn } from 'node:child_process';
+import { ensureContextFile } from './context.js';
 import { BridgeStore, extractMessageContent, normalizeJid, toTimestampSeconds } from './store.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -17,6 +19,9 @@ const ROOT_DIR = path.resolve(__dirname, '..');
 const DATA_DIR = path.join(ROOT_DIR, 'data');
 const AUTH_DIR = path.join(DATA_DIR, 'auth_info');
 const MEDIA_DIR = path.join(DATA_DIR, 'media');
+const CONTEXTS_DIR = path.join(DATA_DIR, 'contexts');
+const ROLES_PATH = path.join(DATA_DIR, 'roles.json');
+const EXTERNAL_DISPATCH = process.env.WA_EXTERNAL_DISPATCH === '1';
 
 const HOST = process.env.WA_BRIDGE_HOST || '127.0.0.1';
 const PORT = Number(process.env.WA_BRIDGE_PORT || 3847);
@@ -35,6 +40,61 @@ let isShuttingDown = false;
 const incomingQueue = [];
 const waiters = new Set();
 const sentByBridgeIds = new Set();
+const dispatchChains = new Map();
+
+function loadRoles() {
+  try {
+    if (!fs.existsSync(ROLES_PATH)) return { admin: [], managed: [], monitor: [] };
+    const parsed = JSON.parse(fs.readFileSync(ROLES_PATH, 'utf8'));
+    return {
+      admin: Array.isArray(parsed.admin) ? parsed.admin : [],
+      managed: Array.isArray(parsed.managed) ? parsed.managed : [],
+      monitor: Array.isArray(parsed.monitor) ? parsed.monitor : [],
+    };
+  } catch {
+    return { admin: [], managed: [], monitor: [] };
+  }
+}
+
+function resolveRole(jid, candidatePhones) {
+  const roles = loadRoles();
+  if (roles.monitor.includes(jid)) return 'monitor';
+  if (roles.managed.includes(jid)) return 'managed';
+  if (candidatePhones.some((p) => roles.admin.includes(p))) return 'admin';
+  return null;
+}
+
+function runExternalDispatch(event) {
+  const prev = dispatchChains.get(event.jid) || Promise.resolve();
+  const next = prev
+    .catch(() => {})
+    .then(
+      () =>
+        new Promise((resolve) => {
+          const args = [
+            path.join(__dirname, 'runner.py'),
+            '--jid',
+            event.jid,
+            '--reply-to',
+            event.replyTo,
+            '--chat-name',
+            event.chatName || '',
+            '--sender',
+            event.senderName || 'User',
+            '--text',
+            event.text || '',
+            '--role',
+            event.role === 'admin' ? 'admin' : 'managed',
+          ];
+          if (event.mediaPath) args.push('--media-path', event.mediaPath);
+          if (event.contextFile) args.push('--context-file', event.contextFile);
+          const child = spawn('python3', args, { stdio: 'ignore' });
+          child.on('exit', () => resolve());
+          child.on('error', () => resolve());
+        })
+    );
+  dispatchChains.set(event.jid, next);
+}
 
 function extractDigits(jid) {
   if (!jid || typeof jid !== 'string') return '';
@@ -165,21 +225,35 @@ async function dispatchIncoming(rawMsg) {
       }
     : null;
 
+  const role = resolveRole(jid, candidatePhones);
+  if (role === 'monitor') return;
+
+  const chatName = store.getDisplayName(jid);
+  const contextFile = role === 'managed' ? ensureContextFile(CONTEXTS_DIR, jid, chatName) : null;
   const mediaPath = await saveIncomingMedia(rawMsg, type, msgId);
 
   const event = {
     id: msgId || String(Date.now()),
     jid,
+    chatName,
+    role: role || 'unlisted',
     replyTo: jid.endsWith('@g.us') ? jid : rawMsg.key.remoteJidAlt || jid,
     fromMe,
-    senderName: rawMsg.pushName || store.getDisplayName(jid),
+    senderName: rawMsg.pushName || chatName,
     candidatePhones,
     timestamp: toTimestampSeconds(rawMsg.messageTimestamp),
     type,
     text,
+    ...(contextFile ? { contextFile } : {}),
     ...(mediaPath ? { mediaPath } : {}),
     ...(quoted ? { quoted } : {}),
   };
+
+  if (EXTERNAL_DISPATCH && (role === 'admin' || role === 'managed')) {
+    sock?.sendPresenceUpdate('composing', event.replyTo).catch(() => {});
+    runExternalDispatch(event);
+    return;
+  }
 
   for (const waiter of waiters) {
     if (matchesAllowSet(event, waiter.allowSet)) {
@@ -331,6 +405,10 @@ const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, `http://${HOST}:${PORT}`);
     const pathname = url.pathname;
 
+    if (req.method === 'GET' && pathname === '/roles') {
+      return sendJson(res, 200, loadRoles());
+    }
+
     if (req.method === 'GET' && pathname === '/status') {
       return sendJson(res, 200, {
         connectionState,
@@ -447,6 +525,21 @@ const server = http.createServer(async (req, res) => {
       if (sent?.key?.id) sentByBridgeIds.add(sent.key.id);
       if (sent) store.addMessage(sent);
       return sendJson(res, 200, { ok: true, id: sent?.key?.id || null, jid });
+    }
+
+    if (req.method === 'POST' && pathname === '/join-group') {
+      if (connectionState !== 'connected' || !sock) {
+        return sendJson(res, 503, { error: `WhatsApp not connected (state: ${connectionState})` });
+      }
+      const body = await readJsonBody(req);
+      const raw = String(body.code || body.url || '').trim();
+      const match = raw.match(/(?:chat\.whatsapp\.com\/)?([A-Za-z0-9]{15,})/);
+      const code = match?.[1];
+      if (!code) {
+        return sendJson(res, 400, { error: 'Provide a valid WhatsApp group invite URL or code' });
+      }
+      const jid = await sock.groupAcceptInvite(code);
+      return sendJson(res, 200, { ok: true, jid });
     }
 
     if (req.method === 'POST' && pathname === '/delete') {
