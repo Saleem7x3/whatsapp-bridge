@@ -19,9 +19,16 @@ If a user pasted this repository link and asked you to set up **WhatsApp Bridge*
 ## 2. Start the Daemon & Enable Auto-Start / Auto-Restart
 Run the idempotent startup script (starts a `--supervise` watchdog loop in the background that keeps `src/daemon.js` running with `WA_EXTERNAL_DISPATCH=1` and restarts it automatically if it exits):
 ```bash
-chmod +x ensure-daemon.sh && ./ensure-daemon.sh
+chmod +x ensure-daemon.sh start-mcp.sh && ./ensure-daemon.sh
 ```
-Wire auto-start into `~/.bashrc` (idempotent) so the bridge starts automatically whenever a shell/AntiGem session opens:
+To auto-start **even after AntiGem server restarts**, register `start-mcp.sh` as a stdio MCP server in `~/.gemini/config/mcp_config.json` (it runs `ensure-daemon.sh` on server startup and exposes WhatsApp MCP tools):
+```json
+"whatsapp_bridge": {
+  "command": "bash",
+  "args": ["<repo_path>/start-mcp.sh"]
+}
+```
+Also wire auto-start into `~/.bashrc` (idempotent) for terminal sessions:
 ```bash
 if ! grep -q "whatsapp-bridge-autostart" ~/.bashrc 2>/dev/null; then
   cat <<'EOF' >> ~/.bashrc
