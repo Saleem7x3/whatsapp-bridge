@@ -16,10 +16,21 @@ If a user pasted this repository link and asked you to set up **WhatsApp Bridge*
    pnpm install
    ```
 
-## 2. Start the Daemon
-Run the idempotent startup script (starts `src/daemon.js` in the background with `WA_EXTERNAL_DISPATCH=1` by default):
+## 2. Start the Daemon & Enable Auto-Start / Auto-Restart
+Run the idempotent startup script (starts a `--supervise` watchdog loop in the background that keeps `src/daemon.js` running with `WA_EXTERNAL_DISPATCH=1` and restarts it automatically if it exits):
 ```bash
 chmod +x ensure-daemon.sh && ./ensure-daemon.sh
+```
+Wire auto-start into `~/.bashrc` (idempotent) so the bridge starts automatically whenever a shell/AntiGem session opens:
+```bash
+if ! grep -q "whatsapp-bridge-autostart" ~/.bashrc 2>/dev/null; then
+  cat <<'EOF' >> ~/.bashrc
+
+# >>> whatsapp-bridge-autostart >>>
+if [ -x "$HOME/projects/whatsapp-bridge/ensure-daemon.sh" ]; then "$HOME/projects/whatsapp-bridge/ensure-daemon.sh" >/dev/null 2>&1 & fi
+# <<< whatsapp-bridge-autostart <<<
+EOF
+fi
 ```
 Check status:
 ```bash

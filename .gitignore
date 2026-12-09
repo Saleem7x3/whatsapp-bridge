@@ -3,3 +3,4 @@ data/
 allowlist.txt
 .env
 *.log
+__pycache__/
