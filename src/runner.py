@@ -13,7 +13,7 @@ DEFAULT_SERVER_URL = "http://127.0.0.1:8767/jarvis"
 SESSIONS_FILE = ROOT_DIR / "data" / "chat_sessions.json"
 
 
-def build_prompt(args: argparse.Namespace) -> str:
+def build_full_prompt(args: argparse.Namespace) -> str:
     board_block = "(none)"
     if args.context_file and Path(args.context_file).exists():
         board_block = Path(args.context_file).read_text(encoding="utf8")[-3000:]
@@ -47,6 +47,17 @@ def build_prompt(args: argparse.Namespace) -> str:
 ### Group Board / Slate (`{args.context_file or 'none'}`)
 {board_block}
 """
+
+
+def build_followup_prompt(args: argparse.Namespace) -> str:
+    quoted_line = f"\n- Replying to: {args.quoted}" if args.quoted else ""
+    media_line = f"\n- Media: `{args.media_path}`" if args.media_path else ""
+    board_line = f"\n- Board: `{args.context_file}`" if args.context_file else ""
+    chat_label = f" in {args.chat_name}" if args.jid.endswith("@g.us") and args.chat_name else ""
+    return (
+        f"**{args.sender}**{chat_label} (`{args.reply_to}`): {args.text}"
+        f"{quoted_line}{media_line}{board_line}"
+    )
 
 
 def load_jarvis_config() -> tuple[str, dict]:
@@ -90,7 +101,7 @@ def get_routing_key(args: argparse.Namespace) -> tuple[str, str]:
     return f"group:{args.jid}", f"WA: {args.chat_name or args.jid}"
 
 
-def dispatch_to_chat(server_url: str, headers: dict, key: str, title: str, prompt: str) -> str:
+def dispatch_to_chat(server_url: str, headers: dict, key: str, title: str, args: argparse.Namespace) -> str:
     SESSIONS_FILE.parent.mkdir(parents=True, exist_ok=True)
     lock_path = SESSIONS_FILE.with_suffix(".lock")
     with open(lock_path, "w") as lock_f:
@@ -107,7 +118,7 @@ def dispatch_to_chat(server_url: str, headers: dict, key: str, title: str, promp
             try:
                 call_jarvis_tool(server_url, headers, "jarvis_send_to_chat", {
                     "id": chat_id,
-                    "message": prompt,
+                    "message": build_followup_prompt(args),
                     "reason": "continues_that_chats_work",
                 })
                 return chat_id
@@ -117,7 +128,7 @@ def dispatch_to_chat(server_url: str, headers: dict, key: str, title: str, promp
         res = call_jarvis_tool(server_url, headers, "jarvis_new_chat", {
             "agent": "agy",
             "project": "whatsapp-bridge",
-            "message": prompt,
+            "message": build_full_prompt(args),
             "open": False,
         })
         chat_id = res.get("id") or res.get("chat_id") or res.get("task_id")
@@ -151,10 +162,9 @@ def main() -> int:
     parser.add_argument("--keep-ui-chat", action="store_true")
     args = parser.parse_args()
 
-    prompt = build_prompt(args)
     server_url, headers = load_jarvis_config()
     key, title = get_routing_key(args)
-    chat_id = dispatch_to_chat(server_url, headers, key, title, prompt)
+    chat_id = dispatch_to_chat(server_url, headers, key, title, args)
     print(f"[runner] Dispatched {key} -> chat {chat_id}", flush=True)
     return 0
 
